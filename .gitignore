@@ -4,3 +4,4 @@
 /.vscode
 /downloaded_files
 *.zip
+/fanaylze/__pycache__
