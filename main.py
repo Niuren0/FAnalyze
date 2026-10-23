@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 
 from config import (
+    BASE_DIR,
     DATA_FILES,
     DECAY_XI,
     MARKET_COLS,
@@ -73,8 +74,11 @@ def main() -> None:
         print(f"HATA: '{ev_sahibi}' veya '{deplasman}' takımı bulunamadı. Lütfen CSV'deki isimleri kontrol edin.")
     # ==========================================
 
-    print("\n--- Yaklaşan maç tahminleri (Fikstürden) ---")
-    for row in upcoming.head(10).itertuples(index=False):
+    print("\n--- Yaklaşan maç tahminleri (fixtures.csv) ---")
+    fixtures = pd.read_csv(BASE_DIR / "fixtures.csv")
+    print(f"Fikstür maç sayısı: {len(fixtures)}")
+    for row in fixtures.head(10).itertuples(index=False):
+        print(f"\n[{row.Date}]")
         pred = predict_match(model, row.HomeTeam, row.AwayTeam, N_SIMULATIONS, RANDOM_SEED)
         print_prediction(pred)
 
