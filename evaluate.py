@@ -7,57 +7,72 @@ from config import MIN_TRAIN_MATCHES
 from model import fit, outcome_probs
 
 
-def _outcomes(df: pd.DataFrame) -> np.ndarray:
+def _outcome(fthg: int, ftag: int) -> int:
     """0 = ev sahibi, 1 = beraberlik, 2 = deplasman."""
-    return np.where(df["FTHG"] > df["FTAG"], 0,
-                    np.where(df["FTHG"] == df["FTAG"], 1, 2))
+    return 0 if fthg > ftag else (1 if fthg == ftag else 2)
 
 
-def walk_forward(
+def market_probs(df: pd.DataFrame) -> np.ndarray:
+    """Pinnacle kapanış oranlarından marjı çıkarılmış olasılıklar. Oran yoksa NaN."""
+    inv = 1.0 / df[["PSCH", "PSCD", "PSCA"]].to_numpy(dtype=float)
+    return inv / inv.sum(axis=1, keepdims=True)
+
+
+def walk_forward_predictions(
     played: pd.DataFrame,
     teams: list[str],
     xi: float,
     ridge: float,
     test_from: str,
-) -> dict[str, float]:
-    """
-    Her test günü için, o günden ÖNCE oynanan maçlarla model eğitir ve
-    o günkü maçları tahmin eder. Gelecek veri sızıntısı olmaz.
-    """
+) -> pd.DataFrame:
+    """Her maç için model ve baseline olasılıklarını, o maçtan ÖNCEKİ verilerle üretir."""
     test = played[played["Date"] >= pd.Timestamp(test_from)]
-
-    model_ll, base_ll = [], []
-    model_bs, base_bs = [], []
+    rows = []
 
     for day in sorted(test["Date"].unique()):
         train = played[played["Date"] < day]
         if len(train) < MIN_TRAIN_MATCHES:
             continue
-        todays = test[test["Date"] == day]
 
         model = fit(train, teams, xi, ridge)
-        base_freq = np.bincount(_outcomes(train), minlength=3) / len(train)
+        base = np.bincount(
+            [_outcome(h, a) for h, a in zip(train["FTHG"], train["FTAG"])], minlength=3
+        ) / len(train)
 
-        for row in todays.itertuples(index=False):
+        for idx, row in test[test["Date"] == day].iterrows():
             lam_h, lam_a = model.expected_goals(row.HomeTeam, row.AwayTeam)
-            p = np.array(outcome_probs(lam_h, lam_a))
+            p = outcome_probs(lam_h, lam_a)
+            rows.append({
+                "idx": idx,
+                "y": _outcome(row.FTHG, row.FTAG),
+                "m0": p[0], "m1": p[1], "m2": p[2],
+                "b0": base[0], "b1": base[1], "b2": base[2],
+            })
 
-            y = _outcomes(pd.DataFrame([{"FTHG": row.FTHG, "FTAG": row.FTAG}]))[0]
-            onehot = np.eye(3)[y]
+    return pd.DataFrame(rows).set_index("idx")
 
-            model_ll.append(-np.log(max(p[y], 1e-12)))
-            base_ll.append(-np.log(base_freq[y]))
-            model_bs.append(np.sum((p - onehot) ** 2))
-            base_bs.append(np.sum((base_freq - onehot) ** 2))
 
-    n = len(model_ll)
-    if n == 0:
-        raise ValueError(f"{test_from} tarihinden sonra değerlendirilecek maç yok.")
+def _metrics(probs: np.ndarray, y: np.ndarray) -> dict[str, float]:
+    p_true = probs[np.arange(len(y)), y]
+    onehot = np.eye(3)[y]
+    return {
+        "log_loss": float(-np.mean(np.log(np.clip(p_true, 1e-12, None)))),
+        "brier": float(np.mean(np.sum((probs - onehot) ** 2, axis=1))),
+    }
+
+
+def compare(played: pd.DataFrame, preds: pd.DataFrame) -> dict[str, dict[str, float]]:
+    """Model, baseline ve piyasayı AYNI maç kümesinde karşılaştırır (oranı olan maçlar)."""
+    joined = preds.join(played[["PSCH", "PSCD", "PSCA"]], how="inner").dropna(subset=["PSCH", "PSCD", "PSCA"])
+    y = joined["y"].to_numpy(dtype=int)
+
+    model_p = joined[["m0", "m1", "m2"]].to_numpy()
+    base_p = joined[["b0", "b1", "b2"]].to_numpy()
+    market_p = market_probs(joined)
 
     return {
-        "matches": n,
-        "log_loss_model": float(np.mean(model_ll)),
-        "log_loss_baseline": float(np.mean(base_ll)),
-        "brier_model": float(np.mean(model_bs)),
-        "brier_baseline": float(np.mean(base_bs)),
+        "matches": len(joined),
+        "model": _metrics(model_p, y),
+        "baseline": _metrics(base_p, y),
+        "market": _metrics(market_p, y),
     }

@@ -13,5 +13,5 @@ DECAY_XI = 0.0018        # Zaman azalma katsayısı (gün başına). Eski maçla
 RIDGE = 0.01             # L2 düzenlileştirme gücü. Katsayıları 0'a çeker, aşırı uyumu engeller.
 N_SIMULATIONS = 50_000
 RANDOM_SEED = 42
-TEST_FROM = "2026-01-15"  # Test, bu tarihten sonraki tüm oynanmış maçları kapsar. Ligin ikinci yarısının başlangıcına göre ayarla.
+TEST_FROM = "2024-08-01"  # Test, bu tarihten sonraki tüm oynanmış maçları kapsar. Ligin ikinci yarısının başlangıcına göre ayarla.
 MIN_TRAIN_MATCHES = 60
