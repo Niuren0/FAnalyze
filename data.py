@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pandas as pd
 
-KEEP_COLUMNS = ["Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG", "PSCH", "PSCD", "PSCA"]
+from config import MARKET_COLS
+
+KEEP_COLUMNS = ["Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG", *MARKET_COLS]
 
 
 def _read_csv(path: Path) -> pd.DataFrame:

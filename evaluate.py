@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from config import MIN_TRAIN_MATCHES
+from config import MARKET_COLS, MIN_TRAIN_MATCHES
 from model import fit, outcome_probs
 
 
@@ -13,8 +13,8 @@ def _outcome(fthg: int, ftag: int) -> int:
 
 
 def market_probs(df: pd.DataFrame) -> np.ndarray:
-    """Pinnacle kapanış oranlarından marjı çıkarılmış olasılıklar. Oran yoksa NaN."""
-    inv = 1.0 / df[["PSCH", "PSCD", "PSCA"]].to_numpy(dtype=float)
+    """Kapanış oranlarından marjı çıkarılmış (oranların ters toplamına göre normalize) olasılıklar."""
+    inv = 1.0 / df[list(MARKET_COLS)].to_numpy(dtype=float)
     return inv / inv.sum(axis=1, keepdims=True)
 
 
@@ -61,10 +61,14 @@ def _metrics(probs: np.ndarray, y: np.ndarray) -> dict[str, float]:
     }
 
 
-def compare(played: pd.DataFrame, preds: pd.DataFrame) -> dict[str, dict[str, float]]:
-    """Model, baseline ve piyasayı AYNI maç kümesinde karşılaştırır (oranı olan maçlar)."""
-    joined = preds.join(played[["PSCH", "PSCD", "PSCA"]], how="inner").dropna(subset=["PSCH", "PSCD", "PSCA"])
+def compare(played: pd.DataFrame, preds: pd.DataFrame) -> dict:
+    """Model, baseline ve piyasayı aynı maç kümesinde karşılaştırır (piyasa oranı olan maçlar)."""
+    joined = (
+        preds.join(played[list(MARKET_COLS)], how="inner")
+        .dropna(subset=list(MARKET_COLS))
+    )
     y = joined["y"].to_numpy(dtype=int)
+    idx = np.arange(len(y))
 
     model_p = joined[["m0", "m1", "m2"]].to_numpy()
     base_p = joined[["b0", "b1", "b2"]].to_numpy()
@@ -75,4 +79,20 @@ def compare(played: pd.DataFrame, preds: pd.DataFrame) -> dict[str, dict[str, fl
         "model": _metrics(model_p, y),
         "baseline": _metrics(base_p, y),
         "market": _metrics(market_p, y),
+        "per_match_ll": {
+            "model": -np.log(np.clip(model_p[idx, y], 1e-12, None)),
+            "market": -np.log(np.clip(market_p[idx, y], 1e-12, None)),
+        },
     }
+
+
+def paired_bootstrap(
+    a: np.ndarray, b: np.ndarray, n_boot: int = 10_000, seed: int = 42
+) -> tuple[float, tuple[float, float]]:
+    """mean(a - b) ve %95 güven aralığı. Aralık 0'ı içermiyorsa fark anlamlı."""
+    rng = np.random.default_rng(seed)
+    diff = a - b
+    n = len(diff)
+    means = np.array([diff[rng.integers(0, n, n)].mean() for _ in range(n_boot)])
+    lo, hi = np.percentile(means, [2.5, 97.5])
+    return float(diff.mean()), (float(lo), float(hi))
