@@ -1,3 +1,11 @@
+"""Zamana göre ağırlıklı, ridge düzenlenmiş Poisson gol modeli.
+
+log(λ_ev)  = baseline + home_adv + attack[ev]  - defence[dep]
+log(λ_dep) = baseline + attack[dep] - defence[ev]
+
+attack  > 0 → takım daha çok gol atar.
+defence > 0 → takım rakibin gol beklentisini düşürür.
+"""
 from __future__ import annotations
 
 import warnings
@@ -11,13 +19,6 @@ from scipy.stats import poisson
 
 @dataclass(frozen=True)
 class PoissonModel:
-    """
-    log(λ_home) = baseline + home_adv + attack[home] - defence[away]
-    log(λ_away) = baseline + attack[away] - defence[home]
-
-    attack > 0  → takım hücumda güçlü, daha çok gol atar.
-    defence > 0 → takım savunmada güçlü, rakibin gol beklentisini düşürür.
-    """
     teams: tuple[str, ...]
     attack: np.ndarray
     defence: np.ndarray
@@ -101,7 +102,7 @@ def fit(matches: pd.DataFrame, teams: list[str], xi: float, ridge: float) -> Poi
 
 
 def outcome_probs(lam_home: float, lam_away: float, max_goals: int = 10) -> tuple[float, float, float]:
-    """Analitik 1X2 olasılıkları: (ev sahibi kazanır, beraberlik, deplasman kazanır)."""
+    """Analitik 1X2 olasılıkları: (ev kazanır, beraberlik, deplasman kazanır)."""
     k = np.arange(max_goals + 1)
     grid = np.outer(poisson.pmf(k, lam_home), poisson.pmf(k, lam_away))
     p_home = np.tril(grid, -1).sum()
