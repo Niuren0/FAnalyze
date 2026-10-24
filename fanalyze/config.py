@@ -19,7 +19,7 @@ DECAY_XI = 0.005
 RIDGE = 3.5
 MIN_TRAIN_MATCHES = 60
 N_SIMULATIONS = 50_000
-RANDOM_SEED = 42
+RANDOM_SEED = 1229
 
 # Piyasa referansı: ortalama kapanış oranları
 MARKET_COLS = ("AvgCH", "AvgCD", "AvgCA")
