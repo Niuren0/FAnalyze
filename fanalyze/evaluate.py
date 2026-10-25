@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .config import MARKET_COLS, MIN_TRAIN_MATCHES
+from .market_norm import shin
 from .model import fit, outcome_probs
 
 PRED_COLUMNS = ["idx", "y", "m0", "m1", "m2", "b0", "b1", "b2"]
@@ -63,9 +64,8 @@ def walk_forward(
 
 
 def market_probs(df: pd.DataFrame) -> np.ndarray:
-    """Kapanış oranlarından marjı çıkarılmış olasılıklar."""
-    inv = 1.0 / df[list(MARKET_COLS)].to_numpy(dtype=float)
-    return inv / inv.sum(axis=1, keepdims=True)
+    """Kapanış oranlarından marjı (Shin yöntemiyle) çıkarılmış olasılıklar."""
+    return shin(df[list(MARKET_COLS)].to_numpy(dtype=float))
 
 
 def join_market(preds: pd.DataFrame, played: pd.DataFrame) -> pd.DataFrame:
